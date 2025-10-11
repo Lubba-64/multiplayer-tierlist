@@ -1,0 +1,106 @@
+{% extends "header.html" %} {% block content %}
+{% if user.is_some() %}
+{% if ranking_status.is_unset() %}
+<div class="max-w-md w-full bg-white rounded-xl shadow-lg p-8">
+    <p>Waiting for the host to start the rankings...</p>
+</div>
+{% endif %}
+{% if ranking_status.is_ranking() || ranking_status.is_finished() %}
+<div class="bg-white rounded-xl shadow-md p-6 mb-8 max-w-4xl">
+    <h2 class="text-2xl font-semibold mb-4">{% if ranking_status.is_ranking() %}My Tierlist{% else %}Average Tierlist{%
+        endif %}</h2>
+    <div class="mb-6 space-y-2">
+        {% for (name, color) in tierlist_config.0 %}
+        <div class="flex items-center h-16">
+            <div class="w-16 h-16 flex items-center justify-center font-bold text-lg border-2 border-gray-300 rounded-l"
+                style="background-color: {{ color }};">
+                {{ name }}
+            </div>
+            <div class="flex-1 h-16 bg-gray-100 border-2 border-gray-300 border-l-0 rounded-r flex gap-2 p-2 {% if ranking_status.is_ranking() %}tier-dropzone{% endif %} w-full"
+                {% if ranking_status.is_ranking() %}data-tier="{{ name }}" {% endif %}>
+                {% for image in tierlist.get_rankings(name.clone()) %}
+                <div class="aspect-square {% if ranking_status.is_ranking() %}draggable-item{% endif %}">
+                    <img src="{{ image.url() }}" alt="{{ image.filename }}"
+                        class="w-full h-full object-cover {% if ranking_status.is_ranking() %}cursor-move draggable-image{% endif %}"
+                        {% if ranking_status.is_ranking() %}draggable="true" data-filename="{{ image.filename }}" {%
+                        endif %}>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if ranking_status.is_ranking() %}
+    <div class="border-2 border-dashed border-gray-300 rounded-lg p-0">
+        <div class="grid grid-cols-8 min-h-24" id="unranked-images">
+            {% for image in tierlist.unranked %}
+            <div class="aspect-square">
+                <img src="{{ image.url() }}" alt="{{ image.filename }}"
+                    class="w-full h-full object-cover cursor-move draggable-image" draggable="true"
+                    data-filename="{{ image.filename }}">
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+{% else %}
+<div class="max-w-md w-full bg-white rounded-xl shadow-lg p-8">
+    <p>Log in with twitch to play!</p>
+</div>
+{% endif %}
+{% if ranking_status.is_ranking() %}
+<script>
+    let draggedItem = null;
+
+    document.addEventListener('dragstart', (e) => {
+        if (e.target.classList.contains('draggable-image')) {
+            draggedItem = e.target.closest('.draggable-image');
+        }
+    });
+
+    document.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (e.target.classList.contains('tier-dropzone') || e.target.id === 'unranked-images') {
+            e.target.style.backgroundColor = '#e5e7eb';
+        }
+    });
+
+    document.addEventListener('dragleave', (e) => {
+        if (e.target.classList.contains('tier-dropzone') || e.target.id === 'unranked-images') {
+            e.target.style.backgroundColor = '';
+        }
+    });
+
+    document.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        let dropzone = e.target;
+        if (!dropzone.classList.contains('tier-dropzone') && dropzone.id !== 'unranked-images') {
+            dropzone = e.target.closest('.tier-dropzone') || e.target.closest('#unranked-images');
+        }
+        console.log(dropzone, draggedItem);
+        if (dropzone && draggedItem) {
+            dropzone.style.backgroundColor = '';
+            const filename = draggedItem.dataset.filename;
+            const tier = dropzone.classList.contains('tier-dropzone') ? dropzone.dataset.tier : null;
+            await updateRanking(filename, tier);
+            draggedItem = null;
+        }
+    });
+
+    async function updateRanking(filename, tier) {
+        await fetch('/tierlist/rank', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                filename: filename,
+                tier: tier
+            })
+        });
+        location.reload();
+    }
+</script>
+{% endif %}
+{% endblock %}
